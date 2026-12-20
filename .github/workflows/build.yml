@@ -1,0 +1,48 @@
+name: build
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.KS_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Tool tests and source policy gates
+        run: |
+          python3 -m unittest discover -s tools -v
+          python3 tools/verify_assets.py
+          python3 tools/check_manifest.py app/src/main/AndroidManifest.xml
+      - name: Decode signing key (only if provided)
+        if: env.KS_B64 != ''
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Unit tests and release build
+        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+      - name: Merged manifest gate
+        run: |
+          M=$(find app/build/intermediates/merged_manifests/release -name AndroidManifest.xml | head -n1)
+          echo "checking $M"
+          python3 tools/check_manifest.py "$M" --package app.personalocr
+      - name: Verify signature and checksum
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n1)
+          if [ -n "$KS_B64" ]; then "$AS" verify --print-certs "$APK"; else echo "UNSIGNED build (no secrets)"; fi
+          sha256sum "$APK" | tee app/build/outputs/apk/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: personal-ocr-apk
+          path: app/build/outputs/apk/release/*
