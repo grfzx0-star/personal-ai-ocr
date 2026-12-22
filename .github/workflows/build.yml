@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' manifests < <(find app/build/intermediates/merged_manifests/release -type f -name AndroidManifest.xml -print0)
+          mapfile -d '' manifests < <(find app/build/intermediates -type f -name AndroidManifest.xml -path '*/merged_manifest*/release/*' -print0)
           if [ "${#manifests[@]}" -eq 0 ]; then
             echo "FAIL: no merged release manifest found"
             exit 1
@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' manifests < <(find app/build/intermediates/merged_manifests/release -type f -name AndroidManifest.xml -print0)
+          mapfile -d '' manifests < <(find app/build/intermediates -type f -name AndroidManifest.xml -path '*/merged_manifest*/release/*' -print0)
           if [ "${#manifests[@]}" -eq 0 ]; then
             echo "FAIL: no merged release manifest found"
             exit 1
