@@ -32,11 +32,12 @@ object DocxTextExtractor {
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> when (parser.name) {
-                    "w:t" -> sb.append(parser.nextText())
-                    "w:tab" -> sb.append('\t')
-                    "w:br" -> sb.append('\n')
+                    // XmlPullParser.name is the local name; the namespace prefix is separate.
+                    "t" -> sb.append(parser.nextText())
+                    "tab" -> sb.append('\t')
+                    "br" -> sb.append('\n')
                 }
-                XmlPullParser.END_TAG -> if (parser.name == "w:p") sb.append('\n')
+                XmlPullParser.END_TAG -> if (parser.name == "p") sb.append('\n')
             }
             event = parser.next()
         }
