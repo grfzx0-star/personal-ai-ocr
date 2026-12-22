@@ -76,3 +76,13 @@ Private-repository free minutes: NOT VERIFIED. If you use CI, treat the reposito
 ## Rule for reporting
 An APK is only reported as built when the build log shows `BUILD SUCCESSFUL`, the file exists, `apksigner verify`
 passes and its SHA-256 is recorded. Send me the log and I will assess it.
+
+## Development Credits
+
+This application was developed with the assistance of:
+
+- **ChatGPT (OpenAI)** — AI-assisted development and technical guidance.
+- **Google Stitch** — UI design and prototyping.
+- **Claude (Anthropic)** — AI-assisted development and review.
+
+**Built with AI assistance, guided and tested by the project owner.**
