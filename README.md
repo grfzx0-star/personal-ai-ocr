@@ -1,5 +1,7 @@
 # Personal OCR (internal Android app) — v0.1.0 scaffold
 
+[![GitHub Repo](https://img.shields.io/badge/github-repo-blue?logo=github)](https://github.com/grfzx0-star/personal-ai-ocr)
+
 Offline OCR for images, scanned PDFs, DOCX and TXT. Languages: Arabic, German, English.
 Personal, internal use only. No account, no telemetry, **no network permission**.
 
@@ -52,7 +54,7 @@ docs/                 VERIFICATION_PLAN.md, THIRD_PARTY_LICENSES.md, PRIVACY.md
 2. Android command-line tools; then:
    `sdkmanager --licenses` and `sdkmanager "platforms;android-35" "build-tools;35.0.0"`
 3. Create `local.properties` in the project root: `sdk.dir=C\:\\path\\to\\android-sdk`
-4. Run the checks and tests: 
+4. Run the checks and tests:
    `python tools\verify_assets.py` · `python tools\check_manifest.py app\src\main\AndroidManifest.xml` · `gradle :app:testDebugUnitTest`
 5. Create your signing key once (keep it offline, back it up, never commit it):
    `keytool -genkeypair -v -keystore release.jks -alias personalocr -keyalg RSA -keysize 4096 -validity 10000`
