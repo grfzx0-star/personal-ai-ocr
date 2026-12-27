@@ -15,11 +15,23 @@ Personal, internal use only. No account, no telemetry, **no network permission**
 | Kotlin unit tests pass | NOT VERIFIED | same reason |
 | Dependency `tesseract4android:4.9.0`, AGP 8.7.3, Kotlin 2.0.21 resolve | NOT VERIFIED | versions from library README / author knowledge, never resolved |
 | APK built, signed, SHA-256 | **BLOCKED — no APK exists** | build must run on your PC or CI |
-| OCR accuracy (ar/de/en), mixed text, RAM, offline behaviour | NOT VERIFIED | see `docs/VERIFICATION_PLAN.md` |
+| OCR accuracy (ar/de/en), mixed text, RAM, offline behaviour | NOT VERIFIED | `docs/VERIFICATION_PLAN.md` T1–T8 not executed on a device |
+
+### Build and release notes
+
+- **Gradle version (F-004).** There is no Gradle Wrapper in this repository. CI pins Gradle 8.9 through
+  `gradle/actions/setup-gradle@v4` (`gradle-version: "8.9"`); a local build needs Gradle 8.9 on `PATH`.
+  AGP 8.7.3 and Kotlin 2.0.21 are pinned in `build.gradle.kts` but have not been resolved in a real build yet.
+- **Tag `v1.0.0` (F-005).** The tag points at the initial scaffold commit and is a debug/milestone marker only.
+  The app version is `versionName = "0.1.0"`; no APK has been built from this tag.
+- **OCR acceptance tests T1–T8 (F-006).** None of the accuracy, memory or offline tests in
+  `docs/VERIFICATION_PLAN.md` have been executed. No accuracy claim is made for `COMBINED` or `PAGE_ROUTED`.
+- **DOCX extraction.** Text is read from `word/document.xml` by matching local element names
+  (`t`, `tab`, `br`, `p`), covered by `DocxTextExtractorTest`.
 
 ## What the app does
 Pick a file with the system file picker (no storage permission) → images are decoded (max side 3000 px),
-PDFs are rendered page by page (max 30 pages, 1800 px wide), DOCX/TXT are read as text →
+PDFs are rendered page by page (max 30 pages, 1800 px wide, page height capped at 4000 px), DOCX/TXT are read as text →
 Tesseract OCR (`ara`, `deu`, `eng`, tessdata_fast) → text shown on screen. Nothing is written to disk
 except the verified model files in app-private storage.
 

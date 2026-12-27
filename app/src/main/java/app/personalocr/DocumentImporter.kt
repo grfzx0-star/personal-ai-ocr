@@ -34,6 +34,37 @@ object DocumentImporter {
     const val MAX_TEXT_BYTES = 5 * 1024 * 1024
     const val PDF_TARGET_WIDTH = 1800
 
+    /** Upper bound for a rendered PDF page so an extreme page aspect ratio cannot allocate a huge bitmap. */
+    const val MAX_PDF_PAGE_HEIGHT = 4000
+
+    /**
+     * Size of a rendered PDF page: scale to [targetWidth] while keeping the aspect ratio, then
+     * clamp to [maxHeight] and [maxWidth]. Pure function so it can be unit tested without Android.
+     */
+    internal fun pdfPageSize(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetWidth: Int = PDF_TARGET_WIDTH,
+        maxHeight: Int = MAX_PDF_PAGE_HEIGHT,
+        maxWidth: Int = PDF_TARGET_WIDTH
+    ): Pair<Int, Int> {
+        require(sourceWidth > 0 && sourceHeight > 0) { "Invalid page size" }
+        var scale = targetWidth.toDouble() / sourceWidth
+        var width = sourceWidth * scale
+        var height = sourceHeight * scale
+        if (height > maxHeight) {
+            scale = maxHeight.toDouble() / sourceHeight
+            width = sourceWidth * scale
+            height = sourceHeight * scale
+        }
+        if (width > maxWidth) {
+            scale = maxWidth.toDouble() / sourceWidth
+            width = sourceWidth * scale
+            height = sourceHeight * scale
+        }
+        return width.toInt().coerceAtLeast(1) to height.toInt().coerceAtLeast(1)
+    }
+
     fun open(resolver: ContentResolver, uri: Uri): OpenedDocument {
         val type = resolver.getType(uri) ?: "application/octet-stream"
         return when {
@@ -83,9 +114,8 @@ object DocumentImporter {
     private fun renderPage(renderer: PdfRenderer, index: Int): Bitmap {
         val page = renderer.openPage(index)
         try {
-            val scale = PDF_TARGET_WIDTH.toFloat() / page.width
-            val height = (page.height * scale).toInt()
-            val bitmap = Bitmap.createBitmap(PDF_TARGET_WIDTH, height, Bitmap.Config.ARGB_8888)
+            val (width, height) = pdfPageSize(page.width, page.height)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             return bitmap
