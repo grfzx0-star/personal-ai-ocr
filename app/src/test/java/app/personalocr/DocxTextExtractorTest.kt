@@ -55,19 +55,19 @@ class DocxTextExtractorTest {
 
     @Test
     fun unescapesXmlEntities() {
-        val xml = """<w:document><w:body><w:p><w:r><w:t>Tom &amp; Jerry &lt;3</w:t></w:r></w:p></w:body></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Tom &amp; Jerry &lt;3</w:t></w:r></w:p></w:body></w:document>"""
         assertEquals("Tom & Jerry <3", extract(xml))
     }
 
     @Test
     fun resolvesNumericCharacterReferences() {
-        val xml = """<w:document><w:body><w:p><w:r><w:t>&#x645;&#1585;&#1581;&#1576;&#1575; &#65;&#66;</w:t></w:r></w:p></w:body></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&#x645;&#1585;&#1581;&#1576;&#1575; &#65;&#66;</w:t></w:r></w:p></w:body></w:document>"""
         assertEquals("مرحبا AB", extract(xml))
     }
 
     @Test
     fun readsCdataSections() {
-        val xml = """<w:document><w:body><w:p><w:r><w:t><![CDATA[Raw <text> & stuff]]></w:t></w:r></w:p></w:body></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t><![CDATA[Raw <text> & stuff]]></w:t></w:r></w:p></w:body></w:document>"""
         assertEquals("Raw <text> & stuff", extract(xml))
     }
 
@@ -86,13 +86,13 @@ class DocxTextExtractorTest {
 
     @Test
     fun readsTextFromNamespacedRunsWithoutPrefixMatch() {
-        val xml = """<w:document><w:body><w:p><w:r><w:t xml:space="preserve">  spaced  </w:t></w:r></w:p></w:body></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">  spaced  </w:t></w:r></w:p></w:body></w:document>"""
         assertEquals("spaced", extract(xml))
     }
 
     @Test
     fun throwsIOExceptionOnMalformedXml() {
-        val malformed = """<w:document><w:body><w:p><w:t>unclosed"""
+        val malformed = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:t>unclosed"""
         assertThrows(IOException::class.java) { extract(malformed) }
     }
 
@@ -101,7 +101,7 @@ class DocxTextExtractorTest {
         val xxe = """
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
-            <w:document><w:body><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p></w:body></w:document>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p></w:body></w:document>
         """.trimIndent()
 
         assertThrows(IOException::class.java) { extract(xxe) }
