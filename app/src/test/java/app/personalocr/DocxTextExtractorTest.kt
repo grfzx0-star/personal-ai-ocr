@@ -60,10 +60,51 @@ class DocxTextExtractorTest {
     }
 
     @Test
+    fun resolvesNumericCharacterReferences() {
+        val xml = """<w:document><w:body><w:p><w:r><w:t>&#x645;&#1585;&#1581;&#1576;&#1575; &#65;&#66;</w:t></w:r></w:p></w:body></w:document>"""
+        assertEquals("مرحبا AB", extract(xml))
+    }
+
+    @Test
+    fun readsCdataSections() {
+        val xml = """<w:document><w:body><w:p><w:r><w:t><![CDATA[Raw <text> & stuff]]></w:t></w:r></w:p></w:body></w:document>"""
+        assertEquals("Raw <text> & stuff", extract(xml))
+    }
+
+    @Test
+    fun acceptsCustomNamespacePrefix() {
+        val xml = """
+            <word:document xmlns:word="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <word:body>
+                <word:p><word:r><word:t>Benutzerdefiniert</word:t></word:r></word:p>
+              </word:body>
+            </word:document>
+        """.trimIndent()
+
+        assertEquals("Benutzerdefiniert", extract(xml))
+    }
+
+    @Test
     fun readsTextFromNamespacedRunsWithoutPrefixMatch() {
-        // Regression for F-001: prefix must not be part of the matched element name.
         val xml = """<w:document><w:body><w:p><w:r><w:t xml:space="preserve">  spaced  </w:t></w:r></w:p></w:body></w:document>"""
         assertEquals("spaced", extract(xml))
+    }
+
+    @Test
+    fun throwsIOExceptionOnMalformedXml() {
+        val malformed = """<w:document><w:body><w:p><w:t>unclosed"""
+        assertThrows(IOException::class.java) { extract(malformed) }
+    }
+
+    @Test
+    fun rejectsDoctypeAndExternalEntities() {
+        val xxe = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+            <w:document><w:body><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p></w:body></w:document>
+        """.trimIndent()
+
+        assertThrows(IOException::class.java) { extract(xxe) }
     }
 
     @Test

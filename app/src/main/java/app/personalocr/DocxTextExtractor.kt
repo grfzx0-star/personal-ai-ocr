@@ -1,16 +1,26 @@
 package app.personalocr
 
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.xml.sax.ErrorHandler
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.SAXParseException
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.StringReader
 import java.util.zip.ZipInputStream
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /**
- * Minimal DOCX text reader: only word/document.xml, size-limited, no external entity resolution.
+ * Minimal DOCX text reader: only word/document.xml, size-limited, hardened against XXE.
  *
- * The parser is intentionally dependency-free (no android.util.Xml) so it can be exercised by
- * plain JVM unit tests. Tag names are matched on their LOCAL name ("t", "tab", "br", "p"), never
- * on a namespace prefix: XmlPullParser.name / raw markup carry the prefix separately, which is
- * what broke the earlier "w:t" comparison and produced empty text for every DOCX.
+ * Uses the standard DOM parser with namespace awareness and matches elements on their LOCAL
+ * name ("t", "tab", "br", "p"), so any namespace prefix (w:, word:, ...) works.
  */
 object DocxTextExtractor {
     const val MAX_XML_BYTES = 20 * 1024 * 1024
@@ -28,49 +38,78 @@ object DocxTextExtractor {
         throw IOException("word/document.xml not found")
     }
 
-    internal fun parse(xml: ByteArray): String = parseText(String(xml, Charsets.UTF_8))
-
-    internal fun parseText(xml: String): String {
-        val sb = StringBuilder()
-        var index = 0
-        while (index < xml.length) {
-            val lt = xml.indexOf('<', index)
-            if (lt < 0) break
-            val gt = xml.indexOf('>', lt)
-            if (gt < 0) break
-            val raw = xml.substring(lt + 1, gt)
-            index = gt + 1
-            when {
-                raw.startsWith("!") || raw.startsWith("?") -> Unit
-                raw.startsWith("/") -> if (localName(raw.substring(1)) == "p") sb.append('\n')
-                else -> {
-                    val selfClosing = raw.endsWith("/")
-                    when (localName(raw.trimEnd('/'))) {
-                        "t" -> if (!selfClosing) {
-                            val next = xml.indexOf('<', index)
-                            val end = if (next < 0) xml.length else next
-                            sb.append(unescape(xml.substring(index, end)))
-                            index = end
-                        }
-                        "tab" -> sb.append('\t')
-                        "br" -> sb.append('\n')
-                    }
-                }
-            }
+    internal fun parse(xml: ByteArray): String {
+        val builder = newBuilder()
+        val document = try {
+            builder.parse(ByteArrayInputStream(xml))
+        } catch (e: SAXException) {
+            throw IOException("Malformed XML in word/document.xml", e)
+        } catch (e: ParserConfigurationException) {
+            throw IOException("XML parser could not be configured safely", e)
         }
+        val sb = StringBuilder()
+        document.documentElement?.let { appendText(it, sb) }
         return sb.toString().trim()
     }
 
-    private fun localName(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/').trim()
-        val name = trimmed.substringBefore(' ').substringBefore('\t').substringBefore('\n')
-        return name.substringAfter(':')
+    private fun newBuilder(): DocumentBuilder {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = true
+        factory.isValidating = false
+        factory.isXIncludeAware = false
+        factory.isExpandEntityReferences = false
+        setFeature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature(factory, "http://xml.org/sax/features/external-general-entities", false)
+        setFeature(factory, "http://xml.org/sax/features/external-parameter-entities", false)
+        setFeature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        val builder = factory.newDocumentBuilder()
+        // Never resolve anything external; an empty source keeps the parser offline.
+        builder.setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        builder.setErrorHandler(object : ErrorHandler {
+            override fun warning(e: SAXParseException) = Unit
+            override fun error(e: SAXParseException) = throw e
+            override fun fatalError(e: SAXParseException) = throw e
+        })
+        return builder
     }
 
-    private fun unescape(text: String): String =
-        text.replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&amp;", "&")
+    /**
+     * Best effort: platforms whose parser does not know a feature keep their own secure defaults.
+     */
+    private fun setFeature(factory: DocumentBuilderFactory, name: String, value: Boolean) {
+        try {
+            factory.setFeature(name, value)
+        } catch (ignored: ParserConfigurationException) {
+            // Feature unsupported by this platform's XML parser.
+        }
+    }
+
+    private fun appendText(node: Node, sb: StringBuilder) {
+        if (node is Element) {
+            when (localName(node)) {
+                "t" -> {
+                    sb.append(node.textContent ?: "")
+                    return
+                }
+                "tab" -> {
+                    sb.append('\t')
+                    return
+                }
+                "br" -> {
+                    sb.append('\n')
+                    return
+                }
+            }
+        }
+        var child = node.firstChild
+        while (child != null) {
+            appendText(child, sb)
+            child = child.nextSibling
+        }
+        if (node is Element && localName(node) == "p") sb.append('\n')
+    }
+
+    private fun localName(node: Element): String =
+        node.localName ?: node.nodeName.substringAfter(':')
 }

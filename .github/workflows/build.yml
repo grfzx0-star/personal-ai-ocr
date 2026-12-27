@@ -68,31 +68,50 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check signing secrets presence
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          present=0
+          missing=""
+          for name in KS_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -n "${!name}" ]; then present=$((present + 1)); else missing="$missing $name"; fi
+          done
+          if [ "$present" -eq 0 ]; then
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured: signed build is SKIPPED."
+          elif [ "$present" -lt 4 ]; then
+            echo "FAIL: signing secrets are partially configured; missing:$missing"
+            exit 1
+          else
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets present: proceeding with the signed build."
+          fi
       - uses: actions/setup-java@v4
+        if: steps.check.outputs.has_secrets == 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.check.outputs.has_secrets == 'true'
         with:
           gradle-version: "8.9"
       - name: Validate signing configuration without exposing secrets
+        if: steps.check.outputs.has_secrets == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          for name in KS_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "FAIL: required signing secret $name is not configured"
-              exit 1
-            fi
-          done
           printf '%s' "$KS_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           test -s "$RUNNER_TEMP/release.jks"
           keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           echo "PASS: keystore file and store password/alias validated; key password is validated by Gradle signing."
       - name: Unit tests and signed release build
+        if: steps.check.outputs.has_secrets == 'true'
         run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
       - name: Merged manifest gate
+        if: steps.check.outputs.has_secrets == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -106,6 +125,7 @@ jobs:
             python3 tools/check_manifest.py "$manifest" --package app.personalocr
           done
       - name: Verify APK identity, signature and checksum
+        if: steps.check.outputs.has_secrets == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -129,6 +149,7 @@ jobs:
             echo "artifact=personal-ocr-signed.apk"
           } > artifacts/BUILD-PROVENANCE.txt
       - name: Upload verified signed CI artifact (no GitHub Release is created)
+        if: steps.check.outputs.has_secrets == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: signed-verified-${{ github.run_id }}
