@@ -1,5 +1,7 @@
 # Personal OCR (internal Android app) — v0.1.0 scaffold
 
+![Project identity](assets/repository-identity.svg)
+
 Offline OCR for images, scanned PDFs, DOCX and TXT. Languages: Arabic, German, English.
 Personal, internal use only. No account, no telemetry, **no network permission**.
 
